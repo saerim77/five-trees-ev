@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="EV 충전">
+<meta name="theme-color" content="#0f766e">
+<meta name="application-name" content="다섯그루 EV 충전">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>다섯그루 EV 충전</title>
+<style>
+  :root{
+    --ink:#14202b; --muted:#6b7a8c; --line:#e4eaf0; --bg:#f3f6f8;
+    --teal:#0f766e; --teal-2:#0d9488; --teal-soft:#e6f4f1;
+    --warn:#b45309; --warn-soft:#fef3c7; --danger:#b91c1c; --danger-soft:#fee2e2;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',Roboto,sans-serif;
+    font-size:15px; line-height:1.45; -webkit-font-smoothing:antialiased;
+  }
+  button{font-family:inherit; cursor:pointer}
+  .hidden{display:none !important}
+
+  /* ---------- 잠금 화면 ---------- */
+  .lock{
+    position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+    padding:28px 22px; background:linear-gradient(160deg,#0f766e 0%,#115e59 55%,#0b3f3b 100%);
+    color:#fff; z-index:50;
+  }
+  .lock-inner{width:100%; max-width:340px; text-align:center}
+  .bolt{font-size:44px; line-height:1; margin-bottom:10px}
+  .lock h1{font-size:21px; margin:0 0 8px; letter-spacing:-.3px}
+  .lock p{color:#cfe9e5; font-size:13.5px; margin:0 0 22px}
+  .pin-input{
+    width:100%; padding:14px 10px; margin-bottom:12px;
+    font-size:26px; letter-spacing:14px; text-align:center; text-indent:14px;
+    border:1px solid rgba(255,255,255,.5); border-radius:14px;
+    background:rgba(255,255,255,.14); color:#fff; outline:none;
+  }
+  .pin-input::placeholder{color:rgba(255,255,255,.45); letter-spacing:6px}
+  .pin-input:focus{border-color:#fff; background:rgba(255,255,255,.22)}
+  .lock .btn.primary{background:#fff; color:var(--teal); box-shadow:0 6px 16px rgba(0,0,0,.18)}
+  .lock .err{color:#ffe1a8; font-size:13px; min-height:18px; margin:12px 0 0}
+
+  /* ---------- 앱 ---------- */
+  .bar{
+    position:sticky; top:0; z-index:20;
+    display:flex; align-items:center; justify-content:space-between;
+    padding:14px 16px calc(14px);
+    background:linear-gradient(135deg,#0f766e,#0d9488); color:#fff;
+    padding-top:calc(14px + env(safe-area-inset-top));
+  }
+  .bar-title{font-size:16px; font-weight:700; letter-spacing:-.2px}
+  .bar .ghost{
+    background:rgba(255,255,255,.18); color:#fff; border:0; border-radius:10px;
+    padding:7px 12px; font-size:12.5px; font-weight:600;
+  }
+  main{max-width:520px; margin:0 auto; padding:12px 12px calc(28px + env(safe-area-inset-bottom))}
+
+  .card{
+    background:#fff; border-radius:16px; padding:16px; margin-bottom:12px;
+    box-shadow:0 1px 2px rgba(16,24,40,.05), 0 4px 14px rgba(16,24,40,.05);
+  }
+  .card-title{font-size:14.5px; font-weight:700; margin:0 0 12px; color:#25313d}
+
+  /* 상태 배너 */
+  .banner{
+    border-radius:16px; padding:15px 16px; margin-bottom:12px;
+    background:#fff; border:1px solid #dbe7e4;
+  }
+  .banner.charging{
+    background:linear-gradient(135deg,#0f766e,#0d9488); border:0; color:#fff;
+    box-shadow:0 8px 20px rgba(13,148,136,.28);
+  }
+  .banner .main{font-size:15.5px; font-weight:700; letter-spacing:-.2px; display:flex; gap:8px; align-items:center}
+  .banner .sub{font-size:12.5px; color:var(--muted); margin-top:5px}
+  .banner.charging .sub{color:#cdeae6}
+  .dot{width:9px; height:9px; border-radius:50%; background:#34d399; box-shadow:0 0 0 0 rgba(52,211,153,.6); animation:pulse 1.8s infinite}
+  @keyframes pulse{
+    0%{box-shadow:0 0 0 0 rgba(52,211,153,.55)}
+    70%{box-shadow:0 0 0 9px rgba(52,211,153,0)}
+    100%{box-shadow:0 0 0 0 rgba(52,211,153,0)}
+  }
+
+  /* 폼 */
+  .field{margin-bottom:14px}
+  .field > label{display:block; font-size:12.5px; font-weight:700; color:#4b5a6b; margin-bottom:7px}
+  .seg{display:flex; gap:8px}
+  .seg-btn{
+    flex:1; padding:12px 8px; border-radius:12px; border:1px solid var(--line);
+    background:#fff; color:#3c4a5a; font-size:14.5px; font-weight:700;
+  }
+  .seg-btn.on{background:var(--teal); border-color:var(--teal); color:#fff}
+  /* 시간 프리셋: 오늘·내일·모레 3개를 한 줄에 같은 폭으로 */
+  .chips{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin-bottom:9px}
+  .chip{
+    border:1px solid #d7e6e3; background:var(--teal-soft); color:#0b5d56;
+    border-radius:14px; padding:8px 5px; font-size:11.5px; font-weight:600;
+    line-height:1.3; text-align:center; white-space:normal; word-break:keep-all;
+    min-width:0; max-width:100%;
+  }
+  .chip:active{background:#d3ece7}
+  .row{display:flex; gap:9px}
+  .mini{flex:1; font-size:11.5px; font-weight:700; color:#5b6a7a; display:block}
+  .mini input{
+    width:100%; margin-top:5px; padding:10px 9px; font-size:15px; color:var(--ink);
+    border:1px solid var(--line); border-radius:10px; background:#fbfcfd; outline:none;
+    font-family:inherit;
+  }
+  .mini input:focus{border-color:var(--teal-2); background:#fff}
+  .hint{font-size:12px; color:var(--muted); margin:8px 0 0}
+  .msg{font-size:13px; margin:2px 0 10px; min-height:0}
+  .msg.warn{color:var(--warn); background:var(--warn-soft); padding:9px 11px; border-radius:10px}
+  .msg.ok{color:#065f46; background:#d1fae5; padding:9px 11px; border-radius:10px}
+
+  .btn{border:0; border-radius:12px; font-weight:700; font-size:15px; padding:13px 16px; color:#25313d; background:#eef2f6}
+  .btn.primary{background:linear-gradient(135deg,#0f766e,#0d9488); color:#fff; box-shadow:0 6px 16px rgba(13,148,136,.22)}
+  .btn.block{display:block; width:100%}
+  .btn:disabled{opacity:.55; box-shadow:none}
+  .btn.small{padding:8px 12px; font-size:13px; border-radius:10px}
+  .btn.done{background:#dcfce7; color:#166534}
+  .btn.danger{background:var(--danger-soft); color:var(--danger)}
+
+  /* 목록 */
+  .tabs{display:flex; align-items:center; gap:6px; margin:-4px -4px 6px; border-bottom:1px solid var(--line)}
+  .tab{
+    background:none; border:0; padding:10px 8px 11px; font-size:14px; font-weight:700; color:#8794a3;
+    border-bottom:2.5px solid transparent; margin-bottom:-1px;
+  }
+  .tab.active{color:var(--teal); border-bottom-color:var(--teal)}
+  .count{
+    display:inline-block; min-width:18px; padding:1px 5px; margin-left:3px;
+    border-radius:999px; background:#eef2f6; color:#5b6a7a; font-size:11.5px;
+  }
+  .tab.active .count{background:var(--teal-soft); color:var(--teal)}
+  .icon-btn{
+    margin-left:auto; background:none; border:0; color:#7c8a99; font-size:19px; padding:6px 10px; line-height:1;
+  }
+  .list{display:block}
+  .item{padding:13px 2px; border-top:1px solid #edf1f5}
+  .item:first-child{border-top:0}
+  .item-top{display:flex; align-items:center; gap:7px; flex-wrap:wrap}
+  .who{font-size:15px; font-weight:800; letter-spacing:-.2px}
+  .veh{
+    font-size:11px; font-weight:800; letter-spacing:.3px; color:#0b5d56;
+    background:var(--teal-soft); border-radius:6px; padding:2px 6px;
+  }
+  .state{font-size:11px; font-weight:800; border-radius:6px; padding:2px 6px; background:#eef2f6; color:#5b6a7a}
+  .state.now{background:#fef3c7; color:#92400e}
+  .state.past{background:#fee2e2; color:#b91c1c}
+  .when{font-size:13.5px; color:#33404e; margin-top:6px; font-variant-numeric:tabular-nums}
+  .meta{font-size:12.5px; color:var(--muted); margin-top:3px}
+  .actions{display:flex; gap:7px; margin-top:10px}
+  .subpanel{margin-top:10px; padding:11px; border-radius:12px; background:#f7fafb; border:1px solid #e8eef3}
+  .subpanel .row{margin-bottom:9px}
+  .subpanel .btnrow{display:flex; gap:7px}
+  .empty{text-align:center; color:#93a1af; font-size:13px; padding:26px 0}
+  .foot{text-align:center; color:#93a1af; font-size:11.5px; margin:6px 0 0}
+  /* ---------- 좁은 화면(모바일) 가로 넘침 방지 ---------- */
+  html,body{max-width:100%; overflow-x:clip}
+  img,input,select,textarea,button{max-width:100%}
+  main,.card,.field,.banner,.seg,.chips,.row,.mini{min-width:0; max-width:100%}
+  /* 시작·종료처럼 긴 입력은 세로 1열로 (2열일 때 오른쪽으로 넘치던 문제) */
+  .row{display:grid; grid-template-columns:1fr; gap:10px; min-width:0; max-width:100%}
+  .row > *{min-width:0; max-width:100%}
+  .mini{display:block; flex:none; min-width:0; max-width:100%}
+  .mini input{display:block; width:100%; max-width:100%; min-width:0}
+</style>
+</head>
+<body>
+
+<!-- ================= 잠금 화면 ================= -->
+<div id="lockScreen" class="lock">
+  <div class="lock-inner">
+    <div class="bolt">⚡</div>
+    <h1>다섯그루 EV 충전</h1>
+    <p>이웃 전용 충전 예약 앱입니다.<br>4자리 비밀번호를 입력해 주세요.</p>
+    <input id="pinInput" class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*"
+           maxlength="4" autocomplete="off" placeholder="••••" aria-label="4자리 비밀번호">
+    <button id="pinBtn" class="btn primary block">들어가기</button>
+    <p id="pinError" class="err"></p>
+  </div>
+</div>
+
+<!-- ================= 앱 ================= -->
+<div id="app" class="app hidden">
+  <div class="bar">
+    <div class="bar-title">⚡ 다섯그루 EV 충전</div>
+    <button id="lockBtn" class="ghost">잠금</button>
+  </div>
+
+  <main>
+    <section id="banner" class="banner">
+      <div class="main"><span id="bannerMain">불러오는 중…</span></div>
+      <div class="sub" id="bannerSub"></div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">빠른 예약</h2>
+
+      <div class="field">
+        <label>사용자</label>
+        <div class="seg" id="userSeg">
+          <button type="button" class="seg-btn" data-user="3호집">3호집</button>
+          <button type="button" class="seg-btn" data-user="4호집">4호집</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>차량</label>
+        <div class="seg" id="vehicleSeg">
+          <button type="button" class="seg-btn" data-vehicle="ev5">EV5</button>
+          <button type="button" class="seg-btn" data-vehicle="ev6">EV6</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>시간</label>
+        <div class="chips" id="presets">
+          <button type="button" class="chip" data-preset="today">오늘 22:00<br>~ 08:00</button>
+          <button type="button" class="chip" data-preset="tomorrow">내일 22:00<br>~ 08:00</button>
+          <button type="button" class="chip" data-preset="after">모레 22:00<br>~ 08:00</button>
+        </div>
+        <div class="row">
+          <label class="mini">시작<input id="startInput" type="datetime-local"></label>
+          <label class="mini">종료<input id="endInput" type="datetime-local"></label>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>배터리 (선택)</label>
+        <div class="row">
+          <label class="mini">충전 전 %<input id="beforeInput" type="number" inputmode="numeric" min="0" max="100" placeholder="예: 20"></label>
+          <label class="mini">충전 후 %<input id="afterInput" type="number" inputmode="numeric" min="0" max="100" placeholder="예: 90"></label>
+        </div>
+        <p class="hint" id="kwhHint"></p>
+      </div>
+
+      <p id="formMsg" class="msg"></p>
+      <button id="saveBtn" class="btn primary block">예약 등록</button>
+    </section>
+
+    <section class="card">
+      <div class="tabs">
+        <button type="button" id="tabReserved" class="tab active">예약 <span class="count" id="cntReserved">0</span></button>
+        <button type="button" id="tabDone" class="tab">충전완료 <span class="count" id="cntDone">0</span></button>
+        <button type="button" id="refreshBtn" class="icon-btn" title="새로고침" aria-label="새로고침">⟳</button>
+      </div>
+      <div id="list" class="list"></div>
+    </section>
+
+    <p class="foot">홈 화면에 추가하면 앱처럼 바로 열 수 있어요.</p>
+  </main>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var CAP = { ev5: 84, ev6: 77.4 };          // AppSheet 수식과 같은 배터리 용량(kWh)
+  var WD = ['일', '월', '화', '수', '목', '금', '토'];
+
+  var state = {
+    pin: '',
+    rows: [],
+    now: null,
+    tab: 'reserved',
+    user: '',
+    vehicle: '',
+    openDone: '',
+    openDel: '',
+    busy: false,
+    booted: false
+  };
+
+  function $(id) { return document.getElementById(id); }
+
+  function esc(s) {
+    return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  // Apps Script 웹 앱의 JSON API를 직접 호출합니다.
+  // PIN은 이 파일에 저장하지 않고, 화면에서 입력받아 매 요청 본문에 실어 보냅니다.
+  var API_URL = 'https://script.google.com/macros/s/AKfycbyV_5N2YvV-6TUm_vzTZP9XRtSro3JJZS2fHexly6XezWXRAIkLLrOKwrx4KAsAvh3Qyg/exec';
+
+  // text/plain 으로 보내면 CORS preflight 없이 Apps Script doPost 와 통신할 수 있습니다.
+  function api(action, payload) {
+    var body = (payload && typeof payload === 'object') ? payload : {};
+    body.action = action;
+    body.pin = state.pin;
+    return fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(body),
+      redirect: 'follow',
+      cache: 'no-store'
+    }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+  }
+
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+
+  function parseDT(s) {
+    if (!s) return null;
+    var m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(String(s));
+    if (!m) return null;
+    return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+  }
+
+  function hhmm(d) { return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+
+  function sameDay(a, b) {
+    return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  }
+
+  function toInput(d) {
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + hhmm(d);
+  }
+
+  function rangeText(r) {
+    var s = parseDT(r.start);
+    if (!s) return '시간 미정';
+    var e = parseDT(r.end);
+    var head = (s.getMonth() + 1) + '/' + s.getDate() + '(' + WD[s.getDay()] + ') ' + hhmm(s);
+    if (!e) return head + ' ~ 종료 미정';
+    if (sameDay(s, e)) return head + ' → ' + hhmm(e);
+    return head + ' → ' + (e.getMonth() + 1) + '/' + e.getDate() + '(' + WD[e.getDay()] + ') ' + hhmm(e);
+  }
+
+  function shortRange(r) {
+    var s = parseDT(r.start);
+    if (!s) return '시간 미정';
+    var e = parseDT(r.end);
+    var head = (s.getMonth() + 1) + '/' + s.getDate() + ' ' + hhmm(s);
+    if (!e) return head + '~';
+    return head + '~' + hhmm(e);
+  }
+
+  function num(v) {
+    if (v === '' || v === null || v === undefined) return null;
+    var n = Number(v);
+    return isFinite(n) ? n : null;
+  }
+
+  /* ---------------- PIN ---------------- */
+
+  function storedPin() { try { return localStorage.getItem('ev_pin') || ''; } catch (e) { return ''; } }
+  function savePin(p) { try { if (p) localStorage.setItem('ev_pin', p); else localStorage.removeItem('ev_pin'); } catch (e) {} }
+
+  function showPinError(msg) { $('pinError').textContent = msg || ''; }
+
+  function setPinBusy(b) {
+    state.busy = b;
+    $('pinBtn').disabled = b;
+    $('pinBtn').textContent = b ? '확인 중…' : '들어가기';
+  }
+
+  function unlock(pin, silent) {
+    pin = String(pin || '').trim();
+    if (!/^\d{4}$/.test(pin)) { if (!silent) showPinError('4자리 숫자를 입력해 주세요.'); return; }
+    state.pin = pin;
+    showPinError('');
+    setPinBusy(true);
+    api('dashboard').then(function (res) {
+      setPinBusy(false);
+      if (!res || !res.ok) {
+        state.pin = '';
+        savePin('');
+        $('pinInput').value = '';
+        showPinError((res && res.message) || '비밀번호가 맞지 않습니다.');
+        $('pinInput').focus();
+        return;
+      }
+      savePin(pin);
+      applyData(res);
+      openApp();
+    }, function () {
+      setPinBusy(false);
+      showPinError('연결에 실패했습니다. 잠시 후 다시 시도해 주세요.');
+    });
+  }
+
+  function openApp() {
+    $('lockScreen').classList.add('hidden');
+    $('app').classList.remove('hidden');
+    if (!state.booted) {
+      state.booted = true;
+      setPreset('today');
+    }
+  }
+
+  function lockApp() {
+    savePin('');
+    state.pin = '';
+    state.rows = [];
+    state.now = null;
+    state.openDone = '';
+    state.openDel = '';
+    $('pinInput').value = '';
+    showPinError('');
+    $('app').classList.add('hidden');
+    $('lockScreen').classList.remove('hidden');
+    $('pinInput').focus();
+  }
+
+  /* ---------------- 데이터 ---------------- */
+
+  function applyData(res) {
+    state.rows = (res.rows || []).map(function (r) {
+      return {
+        row: r.row,
+        id: r.id,
+        user: r.user,
+        vehicle: r.vehicle,
+        status: r.status,
+        start: r.start,
+        end: r.end,
+        before: (r.before === null || r.before === undefined || r.before === '') ? null : Number(r.before),
+        after: (r.after === null || r.after === undefined || r.after === '') ? null : Number(r.after),
+        kwh: (r.kwh === null || r.kwh === undefined || r.kwh === '') ? null : Number(r.kwh),
+        startMs: r.start ? (parseDT(r.start) ? parseDT(r.start).getTime() : null) : null,
+        endMs: r.end ? (parseDT(r.end) ? parseDT(r.end).getTime() : null) : null
+      };
+    });
+    state.now = parseDT(res.serverTime) || new Date();
+    state.openDone = '';
+    state.openDel = '';
+    render();
+  }
+
+  function refresh() {
+    if (!state.pin) return;
+    api('dashboard').then(function (res) {
+      if (res && res.ok) applyData(res);
+      else if (res && res.code === 'pin') lockApp();
+    }, function () {});
+  }
+
+  /* ---------------- 렌더 ---------------- */
+
+  function render() {
+    renderBanner();
+    renderList();
+  }
+
+  function renderBanner() {
+    var now = state.now ? state.now.getTime() : Date.now();
+    var active = state.rows.filter(function (r) {
+      return r.status === '예약' && r.startMs && r.endMs && r.startMs <= now && now < r.endMs;
+    });
+    var upcoming = state.rows.filter(function (r) {
+      return r.status === '예약' && r.startMs && r.startMs > now;
+    }).sort(function (a, b) { return a.startMs - b.startMs; });
+
+    var banner = $('banner');
+    if (active.length) {
+      var a = active[0];
+      banner.className = 'banner charging';
+      $('bannerMain').innerHTML = '<span class="dot"></span><span>현재 충전 중 · ' + esc(a.user) + ' (' + esc(a.vehicle.toUpperCase()) + ')</span>';
+      $('bannerSub').textContent = '종료 ' + rangeText(a).split('→').pop().trim() + (active.length > 1 ? ' · 외 ' + (active.length - 1) + '건' : '');
+    } else {
+      banner.className = 'banner';
+      $('bannerMain').textContent = '✅ 지금 충전기 사용 가능';
+      $('bannerSub').textContent = upcoming.length
+        ? '다음 예약 · ' + upcoming[0].user + ' (' + upcoming[0].vehicle.toUpperCase() + ') · ' + rangeText(upcoming[0])
+        : '예약된 일정이 아직 없습니다.';
+    }
+  }
+
+  function renderList() {
+    var now = state.now ? state.now.getTime() : Date.now();
+    var reserved = state.rows.filter(function (r) { return r.status !== '충전완료'; })
+      .sort(function (a, b) { return (a.startMs || 0) - (b.startMs || 0); });
+    var done = state.rows.filter(function (r) { return r.status === '충전완료'; })
+      .sort(function (a, b) { return (b.startMs || 0) - (a.startMs || 0); });
+
+    $('cntReserved').textContent = reserved.length;
+    $('cntDone').textContent = done.length;
+    $('tabReserved').className = 'tab' + (state.tab === 'reserved' ? ' active' : '');
+    $('tabDone').className = 'tab' + (state.tab === 'done' ? ' active' : '');
+
+    var rows = state.tab === 'reserved' ? reserved : done;
+    var html = '';
+
+    if (!rows.length) {
+      html = '<div class="empty">' + (state.tab === 'reserved' ? '예약된 충전이 없습니다.' : '완료된 충전 기록이 없습니다.') + '</div>';
+    } else {
+      rows.forEach(function (r) { html += itemHtml(r, state.tab, now); });
+    }
+    $('list').innerHTML = html;
+  }
+
+  function itemHtml(r, mode, now) {
+    var isActive = r.status === '예약' && r.startMs && r.endMs && r.startMs <= now && now < r.endMs;
+    var isPast = r.status === '예약' && ((r.endMs && r.endMs < now) || (!r.endMs && r.startMs && r.startMs < now));
+
+    var chip = '';
+    if (isActive) chip = '<span class="state now">충전 중</span>';
+    else if (isPast) chip = '<span class="state past">지난 예약</span>';
+    else if (r.status !== '충전완료') chip = '<span class="state">예약</span>';
+
+    var meta = [];
+    if (r.before !== null || r.after !== null) {
+      meta.push((r.before === null ? '–' : r.before + '%') + ' → ' + (r.after === null ? '–' : r.after + '%'));
+    }
+    if (r.kwh !== null) meta.push(r.kwh + ' kWh');
+
+    var html = '<div class="item" data-id="' + esc(r.id) + '" data-row="' + r.row + '">';
+    html += '<div class="item-top"><span class="who">' + esc(r.user) + '</span>';
+    html += '<span class="veh">' + esc(String(r.vehicle || '').toUpperCase()) + '</span>' + chip + '</div>';
+    html += '<div class="when">' + esc(rangeText(r)) + '</div>';
+    if (meta.length) html += '<div class="meta">' + esc(meta.join(' · ')) + '</div>';
+
+    if (mode === 'reserved') {
+      if (state.openDel === r.id) {
+        html += '<div class="subpanel"><div style="font-size:13px;margin-bottom:9px">이 예약을 삭제할까요?</div>'
+          + '<div class="btnrow"><button type="button" class="btn small danger" data-act="del-yes" data-id="' + esc(r.id) + '">삭제</button>'
+          + '<button type="button" class="btn small" data-act="del-no">취소</button></div></div>';
+      } else if (state.openDone === r.id) {
+        html += '<div class="subpanel">'
+          + '<div class="row">'
+          + '<label class="mini">충전 전 %<input type="number" inputmode="numeric" min="0" max="100" class="bf" value="' + (r.before === null ? '' : r.before) + '"></label>'
+          + '<label class="mini">충전 후 %<input type="number" inputmode="numeric" min="0" max="100" class="af" value="' + (r.after === null ? '' : r.after) + '"></label>'
+          + '</div>'
+          + '<div class="btnrow"><button type="button" class="btn small done" data-act="done-save" data-id="' + esc(r.id) + '">충전완료로 저장</button>'
+          + '<button type="button" class="btn small" data-act="done-no">취소</button></div></div>';
+      } else {
+        html += '<div class="actions">'
+          + '<button type="button" class="btn small done" data-act="done-open" data-id="' + esc(r.id) + '">충전완료</button>'
+          + '<button type="button" class="btn small danger" data-act="del-open" data-id="' + esc(r.id) + '">삭제</button>'
+          + '</div>';
+      }
+    }
+    html += '</div>';
+    return html;
+  }
+
+  /* ---------------- 이벤트 ---------------- */
+
+  function setSeg(sel, on) {
+    Array.prototype.forEach.call(document.querySelectorAll(sel), function (b) {
+      var val = b.getAttribute('data-user') || b.getAttribute('data-vehicle');
+      b.className = 'seg-btn' + (val === on ? ' on' : '');
+    });
+  }
+
+  function chooseUser(u) {
+    state.user = u;
+    setSeg('#userSeg .seg-btn', u);
+    state.vehicle = (u === '4호집') ? 'ev6' : 'ev5';
+    setSeg('#vehicleSeg .seg-btn', state.vehicle);
+    updateKwh();
+  }
+
+  function chooseVehicle(v) {
+    state.vehicle = v;
+    setSeg('#vehicleSeg .seg-btn', v);
+    updateKwh();
+  }
+
+  /* 오늘/내일/모레 22:00 ~ 다음 날 08:00 */
+  function nightRange(dayOffset) {
+    var base = state.now ? new Date(state.now.getTime()) : new Date();
+    var s = new Date(base.getFullYear(), base.getMonth(), base.getDate() + dayOffset, 22, 0, 0, 0);
+    var e = new Date(s.getFullYear(), s.getMonth(), s.getDate() + 1, 8, 0, 0, 0);
+    return { s: s, e: e };
+  }
+
+  function setPreset(kind) {
+    var offset = kind === 'tomorrow' ? 1 : (kind === 'after' ? 2 : 0);
+    var r = nightRange(offset);
+    if (offset === 0) {
+      var now = state.now ? state.now.getTime() : Date.now();
+      if (r.s.getTime() <= now) r = nightRange(1);   // 오늘 22시가 지났으면 내일 22시로
+    }
+    $('startInput').value = toInput(r.s);
+    $('endInput').value = toInput(r.e);
+    setMsg('');
+  }
+
+  function setMsg(text, kind) {
+    var el = $('formMsg');
+    el.textContent = text || '';
+    el.className = 'msg' + (kind ? ' ' + kind : '');
+    if (text && el.scrollIntoView) {
+      try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { el.scrollIntoView(); }
+    }
+  }
+
+  function updateKwh() {
+    var b = num($('beforeInput').value);
+    var a = num($('afterInput').value);
+    var cap = CAP[state.vehicle];
+    if (b !== null && a !== null && a > b && cap) {
+      $('kwhHint').textContent = '예상 충전량 약 ' + (cap * (a - b) / 100).toFixed(1) + ' kWh';
+    } else {
+      $('kwhHint').textContent = '배터리 %를 넣으면 충전량(kWh)을 자동 계산해요.';
+    }
+  }
+
+  function submit() {
+    if (state.busy) return;
+    var user = state.user;
+    var vehicle = state.vehicle;
+    var start = $('startInput').value;
+    var end = $('endInput').value;
+
+    if (!user) return setMsg('사용자를 선택해 주세요. (3호집 / 4호집)', 'warn');
+    if (!vehicle) return setMsg('차량을 선택해 주세요. (EV5 / EV6)', 'warn');
+    if (!start || !end) return setMsg('시작·종료 시간을 입력해 주세요.', 'warn');
+
+    var s = parseDT(start), e = parseDT(end);
+    if (!s || !e || e.getTime() <= s.getTime()) return setMsg('종료 시간이 시작 시간보다 늦어야 합니다.', 'warn');
+
+    var now = state.now ? state.now.getTime() : Date.now();
+    if (e.getTime() <= now) return setMsg('이미 지난 시간입니다. 시간을 다시 선택해 주세요.', 'warn');
+
+    var clash = null;
+    for (var i = 0; i < state.rows.length; i++) {
+      var r = state.rows[i];
+      if (r.status !== '예약' || !r.startMs) continue;
+      var re = r.endMs || r.startMs;
+      if (s.getTime() < re && r.startMs < e.getTime()) { clash = r; break; }
+    }
+    if (clash) {
+      return setMsg('이미 ' + clash.user + ' 예약(' + shortRange(clash) + ')과 시간이 겹칩니다. 시간을 조정해 주세요.', 'warn');
+    }
+
+    state.busy = true;
+    $('saveBtn').disabled = true;
+    $('saveBtn').textContent = '등록 중…';
+    setMsg('');
+
+    api('save', {
+      form: {
+        user: user,
+        vehicle: vehicle,
+        start: start,
+        end: end,
+        before: $('beforeInput').value,
+        after: $('afterInput').value
+      }
+    }).then(function (res) {
+      state.busy = false;
+      $('saveBtn').disabled = false;
+      $('saveBtn').textContent = '예약 등록';
+      if (!res || !res.ok) {
+        if (res && res.code === 'pin') { lockApp(); return; }
+        setMsg((res && res.message) || '등록하지 못했습니다.', 'warn');
+        return;
+      }
+      applyData(res);
+      $('beforeInput').value = '';
+      $('afterInput').value = '';
+      updateKwh();
+      setMsg('예약이 등록되었습니다.', 'ok');
+      state.tab = 'reserved';
+      renderList();
+    }, function () {
+      state.busy = false;
+      $('saveBtn').disabled = false;
+      $('saveBtn').textContent = '예약 등록';
+      setMsg('등록에 실패했습니다. 잠시 후 다시 시도해 주세요.', 'warn');
+    });
+  }
+
+  function targetOf(el) {
+    var item = el.closest ? el.closest('.item') : null;
+    if (!item) return null;
+    return { id: item.getAttribute('data-id') || '', row: Number(item.getAttribute('data-row')) };
+  }
+
+  function markDone(target, beforeVal, afterVal) {
+    return api('done', { target: target, before: beforeVal, after: afterVal }).then(function (res) {
+      if (res && res.ok) { applyData(res); return; }
+      if (res && res.code === 'pin') { lockApp(); return; }
+      setMsg((res && res.message) || '처리하지 못했습니다.', 'warn');
+    }, function () { setMsg('처리에 실패했습니다. 다시 시도해 주세요.', 'warn'); });
+  }
+
+  function removeReservation(target) {
+    return api('delete', { target: target }).then(function (res) {
+      if (res && res.ok) { applyData(res); return; }
+      if (res && res.code === 'pin') { lockApp(); return; }
+      setMsg((res && res.message) || '삭제하지 못했습니다.', 'warn');
+    }, function () { setMsg('삭제에 실패했습니다. 다시 시도해 주세요.', 'warn'); });
+  }
+
+  function bind() {
+    $('pinBtn').addEventListener('click', function () { unlock($('pinInput').value, false); });
+    $('pinInput').addEventListener('input', function () {
+      var v = $('pinInput').value.replace(/[^0-9]/g, '').slice(0, 4);
+      $('pinInput').value = v;
+      showPinError('');
+      if (v.length === 4) unlock(v, false);
+    });
+    $('pinInput').addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') unlock($('pinInput').value, false);
+    });
+    $('lockBtn').addEventListener('click', lockApp);
+
+    $('userSeg').addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-user]');
+      if (b) chooseUser(b.getAttribute('data-user'));
+    });
+    $('vehicleSeg').addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-vehicle]');
+      if (b) chooseVehicle(b.getAttribute('data-vehicle'));
+    });
+    $('presets').addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-preset]');
+      if (b) setPreset(b.getAttribute('data-preset'));
+    });
+
+    ['beforeInput', 'afterInput'].forEach(function (id) {
+      $(id).addEventListener('input', updateKwh);
+    });
+
+    $('saveBtn').addEventListener('click', submit);
+
+    $('tabReserved').addEventListener('click', function () { state.tab = 'reserved'; state.openDone = ''; state.openDel = ''; renderList(); });
+    $('tabDone').addEventListener('click', function () { state.tab = 'done'; state.openDone = ''; state.openDel = ''; renderList(); });
+    $('refreshBtn').addEventListener('click', refresh);
+
+    $('list').addEventListener('click', function (ev) {
+      var btn = ev.target.closest('[data-act]');
+      if (!btn) return;
+      var act = btn.getAttribute('data-act');
+      var item = btn.closest('.item');
+      var id = (act === 'del-yes' || act === 'done-save')
+        ? btn.getAttribute('data-id')
+        : (item ? item.getAttribute('data-id') : '');
+
+      if (act === 'done-open') { state.openDone = id; state.openDel = ''; renderList(); return; }
+      if (act === 'del-open') { state.openDel = id; state.openDone = ''; renderList(); return; }
+      if (act === 'done-no') { state.openDone = ''; renderList(); return; }
+      if (act === 'del-no') { state.openDel = ''; renderList(); return; }
+      if (act === 'del-yes') {
+        removeReservation({ id: id, row: Number(item.getAttribute('data-row')) });
+        return;
+      }
+      if (act === 'done-save') {
+        var bf = item.querySelector('.bf');
+        var af = item.querySelector('.af');
+        markDone({ id: id, row: Number(item.getAttribute('data-row')) }, bf ? bf.value : '', af ? af.value : '');
+      }
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    bind();
+    chooseUser('3호집');
+    var saved = storedPin();
+    if (/^\d{4}$/.test(saved)) {
+      $('pinInput').value = saved;
+      unlock(saved, true);
+    } else {
+      $('pinInput').focus();
+    }
+    setInterval(refresh, 60000);
+  });
+})();
+</script>
+</body>
+</html>
