@@ -205,7 +205,15 @@
     </section>
 
     <section class="card">
-      <h2 class="card-title">빠른 예약</h2>
+      <h2 class="card-title" id="formTitle">예약하기</h2>
+
+      <div class="field">
+        <label>종류</label>
+        <div class="seg" id="modeSeg">
+          <button type="button" class="seg-btn on" data-mode="reserve">예약하기</button>
+          <button type="button" class="seg-btn" data-mode="record">충전완료 기록</button>
+        </div>
+      </div>
 
       <div class="field">
         <label>사용자</label>
@@ -230,10 +238,16 @@
           <button type="button" class="chip" data-preset="tomorrow">내일 22:00<br>~ 08:00</button>
           <button type="button" class="chip" data-preset="after">모레 22:00<br>~ 08:00</button>
         </div>
+        <div class="chips hidden" id="recordPresets">
+          <button type="button" class="chip" data-rpreset="night0">지난밤<br>22:00~08:00</button>
+          <button type="button" class="chip" data-rpreset="day1">어제 낮<br>10:00~16:00</button>
+          <button type="button" class="chip" data-rpreset="night1">그 전 밤<br>22:00~08:00</button>
+        </div>
         <div class="row">
           <label class="mini">시작<input id="startInput" type="datetime-local"></label>
           <label class="mini">종료<input id="endInput" type="datetime-local"></label>
         </div>
+        <p class="hint hidden" id="recordHint">예약 없이 충전한 건을 남길 때 씁니다. 이미 끝난 시간만 기록할 수 있어요.</p>
       </div>
 
       <div class="field">
@@ -274,6 +288,7 @@
     rows: [],
     now: null,
     tab: 'reserved',
+    mode: 'reserve',
     user: '',
     vehicle: '',
     openDone: '',
@@ -398,7 +413,7 @@
     $('app').classList.remove('hidden');
     if (!state.booted) {
       state.booted = true;
-      setPreset('today');
+      setMode('reserve');
     }
   }
 
@@ -454,6 +469,7 @@
   function render() {
     renderBanner();
     renderList();
+    renderRecordPresets();
   }
 
   function renderBanner() {
@@ -591,6 +607,77 @@
     setMsg('');
   }
 
+  /* ---------------- 예약 / 충전완료 기록 ---------------- */
+
+  function isRecord() { return state.mode === 'record'; }
+  function saveLabel() { return isRecord() ? '충전완료 기록하기' : '예약 등록'; }
+
+  function baseNow() { return state.now ? new Date(state.now.getTime()) : new Date(); }
+
+  function dayAt(offset, h, m) {
+    var b = baseNow();
+    return new Date(b.getFullYear(), b.getMonth(), b.getDate() + offset, h, m || 0, 0, 0);
+  }
+
+  /* 가장 최근에 끝난 밤(전날 22:00 ~ 08:00) 구간. 오늘 08시 전이면 그 전날 밤까지. */
+  function nightWindow(nightsAgo) {
+    var e = dayAt(0, 8, 0);
+    if (e.getTime() > baseNow().getTime()) e = dayAt(-1, 8, 0);
+    var s = new Date(e.getFullYear(), e.getMonth(), e.getDate() - 1, 22, 0, 0, 0);
+    var back = 86400000 * (nightsAgo || 0);
+    return { s: new Date(s.getTime() - back), e: new Date(e.getTime() - back) };
+  }
+
+  function recordRange(kind) {
+    if (kind === 'day1') return { s: dayAt(-1, 10, 0), e: dayAt(-1, 16, 0) };
+    return nightWindow(kind === 'night1' ? 1 : 0);
+  }
+
+  function mdLabel(d) { return (d.getMonth() + 1) + '/' + d.getDate() + '(' + WD[d.getDay()] + ')'; }
+
+  /* 기록용 프리셋 글자를 실제 날짜로 바꿔 준다 */
+  function renderRecordPresets() {
+    var box = $('recordPresets');
+    if (!box) return;
+    Array.prototype.forEach.call(box.querySelectorAll('[data-rpreset]'), function (b) {
+      var kind = b.getAttribute('data-rpreset');
+      var r = recordRange(kind);
+      var word = (kind === 'day1') ? '낮' : '밤';
+      b.innerHTML = esc(mdLabel(r.s) + ' ' + word) + '<br>' + esc(hhmm(r.s) + '~' + hhmm(r.e));
+    });
+  }
+
+  function setRecordPreset(kind) {
+    var r = recordRange(kind);
+    $('startInput').value = toInput(r.s);
+    $('endInput').value = toInput(r.e);
+    setMsg('');
+  }
+
+  function setMode(mode) {
+    state.mode = (mode === 'record') ? 'record' : 'reserve';
+    var rec = isRecord();
+
+    Array.prototype.forEach.call(document.querySelectorAll('#modeSeg .seg-btn'), function (b) {
+      b.className = 'seg-btn' + (b.getAttribute('data-mode') === state.mode ? ' on' : '');
+    });
+
+    $('formTitle').textContent = rec ? '충전완료 기록' : '예약하기';
+    $('presets').classList.toggle('hidden', rec);
+    $('recordPresets').classList.toggle('hidden', !rec);
+    $('recordHint').classList.toggle('hidden', !rec);
+    $('saveBtn').textContent = saveLabel();
+
+    var max = rec ? toInput(baseNow()) : '';
+    $('startInput').max = max;
+    $('endInput').max = max;
+
+    renderRecordPresets();
+    if (rec) setRecordPreset('night0');
+    else setPreset('today');
+    updateKwh();
+  }
+
   function setMsg(text, kind) {
     var el = $('formMsg');
     el.textContent = text || '';
@@ -605,9 +692,11 @@
     var a = num($('afterInput').value);
     var cap = CAP[state.vehicle];
     if (b !== null && a !== null && a > b && cap) {
-      $('kwhHint').textContent = '예상 충전량 약 ' + (cap * (a - b) / 100).toFixed(1) + ' kWh';
+      $('kwhHint').textContent = (isRecord() ? '충전량 약 ' : '예상 충전량 약 ') + (cap * (a - b) / 100).toFixed(1) + ' kWh';
     } else {
-      $('kwhHint').textContent = '배터리 %를 넣으면 충전량(kWh)을 자동 계산해요.';
+      $('kwhHint').textContent = isRecord()
+        ? '배터리 전·후 %를 넣으면 실제 충전량(kWh)을 계산해 남겨요.'
+        : '배터리 %를 넣으면 충전량(kWh)을 자동 계산해요.';
     }
   }
 
@@ -625,23 +714,32 @@
     var s = parseDT(start), e = parseDT(end);
     if (!s || !e || e.getTime() <= s.getTime()) return setMsg('종료 시간이 시작 시간보다 늦어야 합니다.', 'warn');
 
+    var rec = isRecord();
     var now = state.now ? state.now.getTime() : Date.now();
-    if (e.getTime() <= now) return setMsg('이미 지난 시간입니다. 시간을 다시 선택해 주세요.', 'warn');
+    var bv = num($('beforeInput').value);
+    var av = num($('afterInput').value);
 
-    var clash = null;
-    for (var i = 0; i < state.rows.length; i++) {
-      var r = state.rows[i];
-      if (r.status !== '예약' || !r.startMs) continue;
-      var re = r.endMs || r.startMs;
-      if (s.getTime() < re && r.startMs < e.getTime()) { clash = r; break; }
-    }
-    if (clash) {
-      return setMsg('이미 ' + clash.user + ' 예약(' + shortRange(clash) + ')과 시간이 겹칩니다. 시간을 조정해 주세요.', 'warn');
+    if (rec) {
+      if (e.getTime() > now) return setMsg('이미 끝난 충전만 기록할 수 있어요. 종료 시간을 지금 이전으로 맞춰 주세요.', 'warn');
+      if (bv !== null && av !== null && av < bv) return setMsg('충전 후 배터리가 충전 전보다 낮습니다.', 'warn');
+    } else {
+      if (e.getTime() <= now) return setMsg('이미 지난 시간입니다. 시간을 다시 선택해 주세요.', 'warn');
+
+      var clash = null;
+      for (var i = 0; i < state.rows.length; i++) {
+        var r = state.rows[i];
+        if (r.status !== '예약' || !r.startMs) continue;
+        var re = r.endMs || r.startMs;
+        if (s.getTime() < re && r.startMs < e.getTime()) { clash = r; break; }
+      }
+      if (clash) {
+        return setMsg('이미 ' + clash.user + ' 예약(' + shortRange(clash) + ')과 시간이 겹칩니다. 시간을 조정해 주세요.', 'warn');
+      }
     }
 
     state.busy = true;
     $('saveBtn').disabled = true;
-    $('saveBtn').textContent = '등록 중…';
+    $('saveBtn').textContent = rec ? '기록 중…' : '등록 중…';
     setMsg('');
 
     api('save', {
@@ -651,12 +749,13 @@
         start: start,
         end: end,
         before: $('beforeInput').value,
-        after: $('afterInput').value
+        after: $('afterInput').value,
+        status: rec ? '충전완료' : '예약'
       }
     }).then(function (res) {
       state.busy = false;
       $('saveBtn').disabled = false;
-      $('saveBtn').textContent = '예약 등록';
+      $('saveBtn').textContent = saveLabel();
       if (!res || !res.ok) {
         if (res && res.code === 'pin') { lockApp(); return; }
         setMsg((res && res.message) || '등록하지 못했습니다.', 'warn');
@@ -666,13 +765,13 @@
       $('beforeInput').value = '';
       $('afterInput').value = '';
       updateKwh();
-      setMsg('예약이 등록되었습니다.', 'ok');
-      state.tab = 'reserved';
+      state.tab = rec ? 'done' : 'reserved';
       renderList();
+      setMsg(rec ? '충전완료 기록을 남겼습니다.' : '예약이 등록되었습니다.', 'ok');
     }, function () {
       state.busy = false;
       $('saveBtn').disabled = false;
-      $('saveBtn').textContent = '예약 등록';
+      $('saveBtn').textContent = saveLabel();
       setMsg('등록에 실패했습니다. 잠시 후 다시 시도해 주세요.', 'warn');
     });
   }
@@ -724,6 +823,14 @@
       var b = ev.target.closest('[data-preset]');
       if (b) setPreset(b.getAttribute('data-preset'));
     });
+    $('modeSeg').addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-mode]');
+      if (b) setMode(b.getAttribute('data-mode'));
+    });
+    $('recordPresets').addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-rpreset]');
+      if (b) setRecordPreset(b.getAttribute('data-rpreset'));
+    });
 
     ['beforeInput', 'afterInput'].forEach(function (id) {
       $(id).addEventListener('input', updateKwh);
@@ -763,6 +870,7 @@
   document.addEventListener('DOMContentLoaded', function () {
     bind();
     chooseUser('3호집');
+    setMode('reserve');
     var saved = storedPin();
     if (/^\d{4}$/.test(saved)) {
       $('pinInput').value = saved;
