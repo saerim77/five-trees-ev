@@ -100,6 +100,8 @@
     background:#fff; color:#3c4a5a; font-size:14.5px; font-weight:700;
   }
   .seg-btn.on{background:var(--teal); border-color:var(--teal); color:#fff}
+  /* 종류 세그먼트: '충전완료 기록'이 360px 한 줄에 들어가게 */
+  .seg.mode .seg-btn{font-size:13.2px; letter-spacing:-.2px; padding-left:4px; padding-right:4px; white-space:nowrap}
   /* 시간 프리셋: 오늘·내일·모레 3개를 한 줄에 같은 폭으로 */
   .chips{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin-bottom:9px}
   .chip{
@@ -209,7 +211,7 @@
 
       <div class="field">
         <label>종류</label>
-        <div class="seg" id="modeSeg">
+        <div class="seg mode" id="modeSeg">
           <button type="button" class="seg-btn on" data-mode="reserve">예약하기</button>
           <button type="button" class="seg-btn" data-mode="record">충전완료 기록</button>
         </div>
